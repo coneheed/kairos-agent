@@ -30,7 +30,7 @@ import (
 	"github.com/kairos-io/kairos-agent/v2/pkg/constants"
 	v1 "github.com/kairos-io/kairos-agent/v2/pkg/types/v1"
 	"github.com/kairos-io/kairos-agent/v2/pkg/utils"
-	"github.com/kairos-io/kairos-agent/v2/pkg/utils/fs"
+	fsutils "github.com/kairos-io/kairos-agent/v2/pkg/utils/fs"
 	"github.com/kairos-io/kairos-agent/v2/pkg/utils/partitions"
 	"github.com/kairos-io/kairos-agent/v2/tests/matchers"
 	v1mock "github.com/kairos-io/kairos-agent/v2/tests/mocks"
@@ -1036,37 +1036,64 @@ var _ = Describe("Utils", Label("utils"), func() {
 	})
 	Describe("GetEfiPartition", func() {
 		var ghwTest ghwMock.GhwMock
+		mainDisk := sdkTypes.Disk{
+			Name: "device",
+			Partitions: []*sdkTypes.Partition{
+				{
+					Name:            "device1",
+					FilesystemLabel: "COS_GRUB",
+					FS:              "ext4",
+					MountPoint:      "/efi",
+				},
+			},
+		}
+		liveDisk := sdkTypes.Disk{
+			Name: "z_live", // this will be ordered last
+			Partitions: []*sdkTypes.Partition{
+				{
+					Name:            "z_live1",
+					FilesystemLabel: "COS_GRUB",
+					FS:              "ext4",
+					MountPoint:      "",
+				},
+				{
+					Name:            "z_live2",
+					FilesystemLabel: "COS_LIVE",
+					FS:              "ext4",
+					MountPoint:      "/run/live",
+				},
+			},
+		}
 
 		BeforeEach(func() {
-			mainDisk := sdkTypes.Disk{
-				Name: "device",
-				Partitions: []*sdkTypes.Partition{
-					{
-						Name:            "device1",
-						FilesystemLabel: "COS_GRUB",
-						FS:              "ext4",
-						MountPoint:      "/efi",
-					},
-				},
-			}
 			ghwTest = ghwMock.GhwMock{}
-			ghwTest.AddDisk(mainDisk)
-			ghwTest.CreateDevices()
 		})
 		AfterEach(func() {
 			ghwTest.Clean()
 		})
 		It("returns the efi partition", func() {
+			ghwTest.AddDisk(mainDisk)
+			ghwTest.CreateDevices()
+
 			efi, err := partitions.GetEfiPartition(&logger)
 			Expect(err).ToNot(HaveOccurred())
 			Expect(efi.FilesystemLabel).To(Equal("COS_GRUB"))
 			Expect(efi.Name).To(Equal("device1")) // Just to make sure its our mocked system
 		})
 		It("fails to find the efi partition", func() {
-			ghwTest.Clean() // Remove the disk
 			efi, err := partitions.GetEfiPartition(&logger)
 			Expect(err).To(HaveOccurred())
 			Expect(efi).To(BeNil())
+		})
+		It("does not find the live partition", func() {
+			ghwTest.AddDisk(mainDisk)
+			ghwTest.AddDisk(liveDisk) // In some situations the live disk may be last
+			ghwTest.CreateDevices()
+
+			efi, err := partitions.GetEfiPartition(&logger)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(efi.FilesystemLabel).To(Equal("COS_GRUB"))
+			Expect(efi.Name).To(Equal("device1")) // Make sure we did not select live disk
 		})
 	})
 	Describe("SystemdBootConfWriter/SystemdBootConfReader", func() {

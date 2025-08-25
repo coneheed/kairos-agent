@@ -32,6 +32,7 @@ const (
 	DefaultTty                   = "tty1"
 	BiosPartName                 = "bios"
 	EfiLabel                     = "COS_GRUB"
+	ISOLabel                     = "COS_LIVE"
 	EfiPartName                  = "efi"
 	ActiveLabel                  = "COS_ACTIVE"
 	PassiveLabel                 = "COS_PASSIVE"

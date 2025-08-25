@@ -222,14 +222,25 @@ func GetPartitionViaDM(fs v1.FS, label string) *types.Partition {
 }
 
 // GetEfiPartition returns the EFI partition by looking for the partition with the label "COS_GRUB"
+// It ignores the partition on a Live disk
 func GetEfiPartition(logger *types.KairosLogger) (*types.Partition, error) {
 	var efiPartition *types.Partition
 	for _, d := range ghw.GetDisks(ghw.NewPaths(""), logger) {
+		var isoPartition *types.Partition
+		efiPartition = nil
+
 		for _, part := range d.Partitions {
-			if part.FilesystemLabel == constants.EfiLabel {
+			switch part.FilesystemLabel {
+			case constants.EfiLabel:
 				efiPartition = part
-				break
+			case constants.ISOLabel:
+				isoPartition = part
 			}
+		}
+
+		// Select EFI partitions that are not on the LIVE disk
+		if efiPartition != nil && isoPartition == nil {
+			break
 		}
 	}
 
